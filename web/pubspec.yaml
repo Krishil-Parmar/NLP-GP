@@ -1,0 +1,32 @@
+name: jeff_web
+description: "Jeff, Velm's AI assistant: the real chat screen as a standalone local web demo."
+publish_to: 'none'
+version: 0.1.0
+
+environment:
+  sdk: ^3.7.0
+
+# Versions match Velm-Main apps/mobile/pubspec.lock, so the copied widgets
+# behave exactly as they do in Velm.
+dependencies:
+  flutter:
+    sdk: flutter
+  dio: ^5.9.2
+  fl_chart: ^0.68.0
+  flutter_animate: ^4.5.2
+  flutter_riverpod: ^2.6.1
+  google_fonts: ^6.3.2
+  intl: ^0.19.0
+  lucide_icons: ^0.257.0
+  rive: ^0.13.20
+  web: ^1.1.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/animations/

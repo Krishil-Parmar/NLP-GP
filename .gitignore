@@ -1,0 +1,16 @@
+# Python
+server/.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+server/.env
+
+# Flutter
+web/.dart_tool/
+web/build/
+web/.flutter-plugins
+web/.flutter-plugins-dependencies
+web/.packages
+
+# macOS
+.DS_Store

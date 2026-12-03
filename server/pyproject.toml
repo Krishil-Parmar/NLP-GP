@@ -1,0 +1,37 @@
+[project]
+name = "jeff-nlp-server"
+version = "0.1.0"
+description = "Jeff (Velm's AI assistant) as a standalone local demo: Litestar API + Postgres + Bedrock"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "litestar[standard]>=2.15.0",
+    "pydantic>=2.10.0",
+    "pydantic-settings>=2.6.0",
+    "sqlalchemy[asyncio]>=2.0.35",
+    "asyncpg>=0.30.0",
+    "aioboto3>=13.4.0",
+    "structlog>=24.4.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.24.0",
+    "httpx>=0.28.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/backend", "src/api_contracts", "src/db_schema"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+# The route modules are verbatim Velm code, which declares `request: Any`;
+# Litestar 2.x warns about it on every app build. Not ours to change here.
+filterwarnings = ["ignore::DeprecationWarning:litestar.*"]
+testpaths = ["tests"]
