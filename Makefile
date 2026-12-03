@@ -34,7 +34,7 @@ web-release:
 
 test:
 	cd server && uv run pytest -q
-	cd web && flutter analyze
+	cd web && flutter analyze && flutter test
 
 down:
 	docker compose down
