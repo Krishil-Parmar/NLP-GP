@@ -273,6 +273,9 @@ class ModelMessage extends StatelessWidget {
               JeffMarkdown m => JeffMarkdownBlock(spec: m, baseStyle: proseStyle),
               JeffTableSpec s => JeffTable(spec: s),
               JeffChartSpec s => JeffChart(spec: s),
+              // Figures are drawn by the new chat screen (screens/jeff_screen.dart),
+              // which puts the verdict on them. This older renderer skips them.
+              JeffFigureSpec _ => const SizedBox.shrink(),
             },
           ],
           if (toolLabel != null) _ToolLine(label: toolLabel!, colors: colors),

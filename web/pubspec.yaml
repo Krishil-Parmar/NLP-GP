@@ -30,3 +30,9 @@ flutter:
   uses-material-design: true
   assets:
     - assets/animations/
+  fonts:
+    # Variable font (wdth 62-125, wght 100-900). The display type drives the
+    # width axis through FontVariation, which google_fonts cannot serve.
+    - family: Archivo
+      fonts:
+        - asset: assets/fonts/Archivo.ttf

@@ -49,6 +49,81 @@ class JeffChartPoint {
   final double value; // raw magnitude for scaling; the axis formats it
 }
 
+/// A figure drawn for one particular question (a ```ub:figure block).
+///
+/// Charts and tables are generic: a breakdown or a trend of anything. A figure
+/// is the picture of one question shape, and the chat screen draws Jeff's
+/// verdict straight onto it, so each kind carries exactly what its question
+/// needs and nothing else. A malformed or incomplete figure is dropped, the
+/// same as a malformed chart.
+sealed class JeffFigureSpec extends JeffSegment {
+  const JeffFigureSpec({this.title});
+  final String? title;
+}
+
+/// "Why am I over on X": the cap and the transactions that make up the spend.
+class JeffBudgetFigure extends JeffFigureSpec {
+  const JeffBudgetFigure({super.title, required this.cap, required this.items});
+  final double cap;
+  final List<JeffChartPoint> items; // biggest first
+
+  double get total => items.fold(0, (sum, i) => sum + i.value);
+}
+
+/// "When will I reach X": saved against target, on a month timeline.
+class JeffGoalFigure extends JeffFigureSpec {
+  const JeffGoalFigure({
+    super.title,
+    required this.saved,
+    required this.target,
+    required this.start,
+    this.eta,
+    this.deadline,
+  });
+  final double saved;
+  final double target;
+  final DateTime start; // first of a month
+  final DateTime? eta; // first of a month
+  final DateTime? deadline; // first of a month
+}
+
+/// "What's coming out": bills on their days, from today to an end date.
+class JeffScheduleFigure extends JeffFigureSpec {
+  const JeffScheduleFigure({
+    super.title,
+    required this.start,
+    required this.end,
+    this.endLabel,
+    required this.items,
+  });
+  final DateTime start;
+  final DateTime end;
+  final String? endLabel;
+  final List<JeffScheduleItem> items;
+
+  double get total => items.fold(0, (sum, i) => sum + i.value);
+}
+
+class JeffScheduleItem {
+  const JeffScheduleItem(this.date, this.label, this.value);
+  final DateTime date;
+  final String label;
+  final double value;
+}
+
+/// "Did X go up": one thing, before and after.
+class JeffChangeFigure extends JeffFigureSpec {
+  const JeffChangeFigure({
+    super.title,
+    required this.before,
+    required this.after,
+    this.note,
+  });
+  final JeffChartPoint before;
+  final JeffChartPoint after;
+  final String? note;
+}
+
 /// Structured prose — the long register (ADR 021).
 ///
 /// Jeff answers short questions in plain prose and always will. A planning
@@ -141,7 +216,7 @@ List<JeffMarkdownNode> parseStructure(String text) {
 // Content between the opening ```ub:<kind> fence and the closing ```. Using a
 // lazy [\s\S]*? (not \{.*?\}) so nested braces/arrays in the JSON are captured
 // whole — chart `data` is an array of objects.
-final RegExp _fence = RegExp(r'```ub:(table|chart)[ \t]*\r?\n?([\s\S]*?)```');
+final RegExp _fence = RegExp(r'```ub:(table|chart|figure)[ \t]*\r?\n?([\s\S]*?)```');
 
 // Stray triple-backtick fences that survive into prose (defensive).
 final RegExp _looseFence = RegExp(r'```[a-zA-Z:]*');
@@ -153,7 +228,7 @@ final RegExp _looseFence = RegExp(r'```[a-zA-Z:]*');
 // text, so the reader watched `{"type":"bar","title":"Where it went","data":[{"l`
 // crawl across the screen and then snap into a chart. One block made that a
 // glitch. Jeff can now attach three, which would make it the whole answer.
-final RegExp _openFence = RegExp(r'```ub:(?:table|chart)');
+final RegExp _openFence = RegExp(r'```ub:(?:table|chart|figure)');
 
 List<JeffSegment> parseJeffMessage(String message) {
   final out = <JeffSegment>[];
@@ -199,6 +274,7 @@ void _addProse(List<JeffSegment> out, String raw) {
 JeffSegment? _tryBlock(String kind, String raw) {
   try {
     final json = jsonDecode(raw) as Map<String, dynamic>;
+    if (kind == 'figure') return _tryFigure(json);
     if (kind == 'table') {
       final columns = (json['columns'] as List?)
               ?.map((e) => e.toString())
@@ -237,4 +313,106 @@ JeffSegment? _tryBlock(String kind, String raw) {
   } catch (_) {
     return null; // malformed → dropped, never shown as raw JSON
   }
+}
+
+// The longest timeline and schedule a figure will draw. Past this the columns
+// get too thin to read, and the question was not one of these shapes anyway.
+const int _maxGoalMonths = 36;
+const int _maxScheduleDays = 31;
+
+double? _num(Object? v) => v is num ? v.toDouble() : double.tryParse('$v');
+
+DateTime? _month(Object? v) {
+  final m = RegExp(r'^(\d{4})-(\d{2})').firstMatch('${v ?? ''}');
+  if (m == null) return null;
+  final month = int.parse(m.group(2)!);
+  if (month < 1 || month > 12) return null;
+  return DateTime(int.parse(m.group(1)!), month);
+}
+
+DateTime? _day(Object? v) {
+  final d = DateTime.tryParse('${v ?? ''}');
+  return d == null ? null : DateTime(d.year, d.month, d.day);
+}
+
+JeffChartPoint? _point(Object? v) {
+  if (v is! Map) return null;
+  final value = _num(v['value']);
+  final label = '${v['label'] ?? ''}'.trim();
+  if (value == null || label.isEmpty) return null;
+  return JeffChartPoint(label, value);
+}
+
+int _monthsBetween(DateTime a, DateTime b) =>
+    (b.year - a.year) * 12 + b.month - a.month;
+
+JeffFigureSpec? _tryFigure(Map<String, dynamic> json) {
+  final title = (json['title'] as String?)?.trim();
+  switch (json['kind']) {
+    case 'budget':
+      final cap = _num(json['cap']);
+      final items = [
+        for (final raw in (json['items'] as List? ?? const []))
+          if (_point(raw) case final p? when p.value > 0) p,
+      ]..sort((a, b) => b.value.compareTo(a.value));
+      if (cap == null || cap <= 0 || items.isEmpty) return null;
+      return JeffBudgetFigure(title: title, cap: cap, items: items);
+    case 'goal':
+      final saved = _num(json['saved']);
+      final target = _num(json['target']);
+      final start = _month(json['start']);
+      if (saved == null || target == null || target <= 0 || start == null) {
+        return null;
+      }
+      DateTime? inRange(DateTime? m) {
+        if (m == null) return null;
+        final gap = _monthsBetween(start, m);
+        return gap >= 0 && gap <= _maxGoalMonths ? m : null;
+      }
+      return JeffGoalFigure(
+        title: title,
+        saved: saved,
+        target: target,
+        start: start,
+        eta: inRange(_month(json['eta'])),
+        deadline: inRange(_month(json['deadline'])),
+      );
+    case 'schedule':
+      final start = _day(json['start']);
+      final end = _day(json['end']);
+      if (start == null || end == null) return null;
+      final span = end.difference(start).inDays;
+      if (span < 0 || span > _maxScheduleDays) return null;
+      final items = <JeffScheduleItem>[];
+      for (final raw in (json['items'] as List? ?? const [])) {
+        if (raw is! Map) continue;
+        final date = _day(raw['date']);
+        final value = _num(raw['value']);
+        final label = '${raw['label'] ?? ''}'.trim();
+        if (date == null || value == null || label.isEmpty) continue;
+        if (date.isBefore(start) || date.isAfter(end)) continue;
+        items.add(JeffScheduleItem(date, label, value));
+      }
+      if (items.isEmpty) return null;
+      final endLabel = (json['end_label'] as String?)?.trim();
+      return JeffScheduleFigure(
+        title: title,
+        start: start,
+        end: end,
+        endLabel: endLabel == null || endLabel.isEmpty ? null : endLabel,
+        items: items,
+      );
+    case 'change':
+      final before = _point(json['before']);
+      final after = _point(json['after']);
+      if (before == null || after == null) return null;
+      final note = (json['note'] as String?)?.trim();
+      return JeffChangeFigure(
+        title: title,
+        before: before,
+        after: after,
+        note: note == null || note.isEmpty ? null : note,
+      );
+  }
+  return null;
 }
