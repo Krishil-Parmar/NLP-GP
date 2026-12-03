@@ -1,19 +1,16 @@
-// Jeff, standalone: Velm's real chat screen against the local demo server.
+// Jeff, standalone: the figure chat against the local demo server.
 //
 //   flutter run -d chrome --web-port 5173
 //
-// The screen, its widgets, models, providers and repositories are copied from
-// Velm-Main `apps/mobile` unchanged. Only the API client (no auth, fetch-based
-// streaming) and this entrypoint are new. Point it at another server with
-// `--dart-define=API_BASE_URL=http://host:port`.
+// Point it at another server with `--dart-define=API_BASE_URL=http://host:port`.
+// Run the server with JEFF_MODEL_ID=demo to try the screen without Bedrock.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'providers/jeff_insights_provider.dart';
-import 'screens/ai_screen.dart';
+import 'screens/jeff_screen.dart';
 import 'theme/app_theme.dart';
-import 'widgets/ai/insight_cards.dart';
+import 'widgets/figure_chat/figure_style.dart';
 
 void main() {
   runApp(const ProviderScope(child: JeffApp()));
@@ -24,80 +21,21 @@ class JeffApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final base = AppTheme.light;
     return MaterialApp(
       title: 'Jeff',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.light,
-      darkTheme: AppTheme.dark,
-      themeMode: ThemeMode.system,
-      home: const _DemoShell(),
-    );
-  }
-}
-
-/// In Velm, Jeff's proactive insight cards live on the Home dashboard, and a
-/// tap hands the card's question to the Jeff tab through
-/// `pendingJeffPromptProvider`, which `AIScreen` listens for. The demo has no
-/// Home, so the strip sits above the chat and uses the same handoff. It
-/// collapses to nothing once every card is acted on or dismissed.
-class _DemoShell extends ConsumerWidget {
-  const _DemoShell();
-
-  /// `InsightCards` sizes each card at 76% of the window, a phone layout. On a
-  /// desktop window that is a 970px card, so the strip is told the window is
-  /// phone-width instead of editing the copied widget.
-  static const double _cardViewportWidth = 420;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final hasCards = ref.watch(jeffInsightsProvider).valueOrNull?.isNotEmpty ?? false;
-    final mq = MediaQuery.of(context);
-    final theme = Theme.of(context);
-
-    return Scaffold(
-      body: Column(
-        children: [
-          if (hasCards)
-            DecoratedBox(
-              decoration: BoxDecoration(
-                border: Border(bottom: BorderSide(color: theme.dividerColor)),
-              ),
-              child: SafeArea(
-                bottom: false,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 12, 0, 12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Jeff noticed', style: theme.textTheme.labelLarge),
-                      const SizedBox(height: 8),
-                      MediaQuery(
-                        data: mq.copyWith(
-                          size: Size(_cardViewportWidth, mq.size.height),
-                        ),
-                        child: InsightCards(
-                          padding: EdgeInsets.zero,
-                          onAskJeff: (prompt) => ref
-                              .read(pendingJeffPromptProvider.notifier)
-                              .state = prompt,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          // MediaQuery.removePadding: the band above already consumed the top
-          // safe area, so the chat must not inset for it a second time.
-          Expanded(
-            child: MediaQuery.removePadding(
-              context: context,
-              removeTop: hasCards,
-              child: const AIScreen(),
-            ),
-          ),
-        ],
+      // The figure chat is one light design: a grey ground and Bauhaus primaries.
+      theme: base.copyWith(
+        scaffoldBackgroundColor: FigureColors.ground,
+        textTheme: base.textTheme.apply(fontFamily: FigureType.family),
+        textSelectionTheme: const TextSelectionThemeData(
+          cursorColor: FigureColors.ink,
+          selectionColor: Color(0x552340E6),
+        ),
       ),
+      themeMode: ThemeMode.light,
+      home: const JeffScreen(),
     );
   }
 }

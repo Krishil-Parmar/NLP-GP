@@ -11,6 +11,7 @@ Same route modules as Velm's streaming function (ADR 021 serves only
     PATCH  /api/v1/ai/conversations/{id}
     DELETE /api/v1/ai/conversations/{id}
     GET    /api/v1/jeff/insights            proactive cards
+    GET    /api/v1/jeff/summary             header figures + which Jeff is answering
     POST   /api/v1/jeff/insights/{id}/status
     GET    /health
 
@@ -35,12 +36,13 @@ from litestar.status_codes import (
 )
 
 from backend.adapters.db import make_engine, make_session_factory
+from backend.adapters.demo_jeff import ScriptedJeffClient
 from backend.adapters.jeff import BedrockJeffClient, DisabledJeffClient, JeffClient
 from backend.config import Settings
 from backend.deps import Deps
 from backend.exceptions import BackendError, ResourceNotFoundError
 from backend.middleware.demo_scope import DemoScopeMiddleware
-from backend.routes import ai, ai_stream, conversations, jeff_insights
+from backend.routes import ai, ai_stream, conversations, jeff_insights, jeff_summary
 
 logger = structlog.get_logger(__name__)
 
@@ -48,6 +50,10 @@ logger = structlog.get_logger(__name__)
 @get("/health")
 async def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+#: ``JEFF_MODEL_ID`` value that selects the scripted, offline Jeff.
+DEMO_MODEL_ID = "demo"
 
 
 def create_app(settings: Settings | None = None) -> Litestar:
@@ -75,6 +81,7 @@ def create_app(settings: Settings | None = None) -> Litestar:
             *ai_stream.route_handlers,
             *conversations.route_handlers,
             *jeff_insights.route_handlers,
+            *jeff_summary.route_handlers,
         ],
         middleware=[
             DemoScopeMiddleware(
@@ -110,6 +117,10 @@ async def _build_jeff_client(settings: Settings, stack: AsyncExitStack) -> JeffC
     if not settings.jeff_model_id:
         logger.warning("jeff_disabled", reason="JEFF_MODEL_ID is empty")
         return DisabledJeffClient()
+    if settings.jeff_model_id == DEMO_MODEL_ID:
+        # Canned replies for UI work: no AWS session is opened at all.
+        logger.warning("jeff_demo", reason="JEFF_MODEL_ID=demo, scripted replies")
+        return ScriptedJeffClient()
     session = aioboto3.Session(profile_name=settings.aws_profile)
     bedrock = await stack.enter_async_context(
         session.client("bedrock-runtime", region_name=settings.aws_region)
